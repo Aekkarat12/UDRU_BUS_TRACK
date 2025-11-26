@@ -230,6 +230,7 @@ app.get('/api/schedules', async (req, res) => {
 });
 
 // --- Admin Endpoints ---
+// --- ดึงข้อมูลผู้ใช้ทั้งหมด ---
 app.get('/api/admin/users', isAdmin, async (req, res) => {
     const { page = 1, limit = 10, search = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -263,6 +264,7 @@ app.get('/api/admin/users', isAdmin, async (req, res) => {
     }
 });
 
+// --- เพิ่มผู้ใช้ใหม่ ---
 app.post('/api/admin/users', isAdmin, async (req, res) => {
     const { username, password, full_name, role, faculty } = req.body;
     if (!username || !password || !full_name || !role) {
@@ -285,6 +287,7 @@ app.post('/api/admin/users', isAdmin, async (req, res) => {
     }
 });
 
+// --- แก้ไขข้อมูลผู้ใช้ ---
 app.put('/api/admin/users/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     // รับข้อมูลทั้งหมดที่ส่งมาจากฟอร์ม
@@ -316,6 +319,7 @@ app.put('/api/admin/users/:id', isAdmin, async (req, res) => {
     }
 });
 
+// --- ลบผู้ใช้ ---
 app.delete('/api/admin/users/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -330,6 +334,7 @@ app.delete('/api/admin/users/:id', isAdmin, async (req, res) => {
     }
 });
 
+// --- ดึงข้อมูล Dashboard ---
 app.get('/api/admin/dashboard-stats', isAdmin, async (req, res) => {
   try {
     const totalUsersQuery = pool.query("SELECT COUNT(*) FROM users WHERE role = 'student'");
@@ -371,6 +376,7 @@ app.get('/api/admin/dashboard-stats', isAdmin, async (req, res) => {
   }
 });
 
+// --- ดึงข้อมูลสถิติคณะ ---
 app.get('/api/admin/faculty-stats', isAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
@@ -387,6 +393,7 @@ app.get('/api/admin/faculty-stats', isAdmin, async (req, res) => {
     }
 });
 
+// --- ดึงข้อมูลคนขับรถ ---
 app.get('/api/admin/drivers', isAdmin, async (req, res) => {
     const { page = 1, limit = 10, search = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -422,6 +429,7 @@ app.get('/api/admin/drivers', isAdmin, async (req, res) => {
     }
 });
 
+// --- เพิ่มคนขับรถใหม่ ---
 app.post('/api/admin/drivers', isAdmin, async (req, res) => {
     const { username, password, full_name } = req.body;
     if (!username || !password || !full_name) {
@@ -444,6 +452,7 @@ app.post('/api/admin/drivers', isAdmin, async (req, res) => {
     }
 });
 
+// --- ลบคนขับรถ ---
 app.delete('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -458,6 +467,7 @@ app.delete('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     }
 });
 
+// --- แก้ไขข้อมูลคนขับรถ ---
 app.put('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     const { full_name, username } = req.body;
@@ -483,6 +493,7 @@ app.put('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     }
 });
 
+// --- เพิ่มสถานที่ใหม่ ---
 app.post('/api/admin/locations', isAdmin, async (req, res) => {
     const { name, address, latitude, longitude, image_url, description, opening_hours } = req.body;
     if (!name || !address || !latitude || !longitude) {
@@ -500,6 +511,7 @@ app.post('/api/admin/locations', isAdmin, async (req, res) => {
     }
 });
 
+// --- แก้ไขข้อมูลสถานที่ ---
 app.put('/api/admin/locations/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     const { name, address, latitude, longitude, image_url, description, opening_hours } = req.body;
@@ -519,6 +531,7 @@ app.put('/api/admin/locations/:id', isAdmin, async (req, res) => {
     }
 });
 
+// --- ลบสถานที่ ---
 app.delete('/api/admin/locations/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -531,7 +544,7 @@ app.delete('/api/admin/locations/:id', isAdmin, async (req, res) => {
     }
 });
 
-// POST: เพิ่มรอบเวลาใหม่ (Admin)
+// --- เพิ่มรอบเวลาใหม่ ---
 app.post('/api/admin/schedules', isAdmin, async (req, res) => {
     const { location_id, arrival_time } = req.body;
     if (!location_id || !arrival_time) {
@@ -548,7 +561,7 @@ app.post('/api/admin/schedules', isAdmin, async (req, res) => {
     }
 });
 
-// DELETE: ลบรอบเวลา (Admin)
+// --- ลบรอบเวลา ---
 app.delete('/api/admin/schedules/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
