@@ -5,12 +5,15 @@ const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
 const http = require('http');
 const { Server } = require("socket.io");
+const path = require('path'); // <--- (1) มีบรรทัดนี้แล้ว ถูกต้องครับ
 
 const app = express();
 const server = http.createServer(app);
+
+// ตั้งค่า Socket.io ให้รับได้ทุกเว็บ (ช่วง Dev/Ngrok)
 const io = new Server(server, {
   cors: {
-    origin: ["http://localhost:5173"],
+    origin: ["*"], // อนุญาตหมด เพื่อให้ Mobile เข้าผ่าน Ngrok ได้
     methods: ["GET", "POST", "PUT", "DELETE"]
   }
 });
@@ -28,7 +31,7 @@ const pool = new Pool({
 
 // --- ฟังก์ชันสำหรับคำนวณระยะทาง ---
 function getDistance(lat1, lon1, lat2, lon2) {
-    const R = 6371; // Radius of the earth in km
+    const R = 6371; 
     const dLat = (lat2 - lat1) * Math.PI / 180;
     const dLon = (lon2 - lon1) * Math.PI / 180;
     const a = 0.5 - Math.cos(dLat) / 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * (1 - Math.cos(dLon)) / 2;
@@ -54,24 +57,17 @@ const isAdmin = async (req, res, next) => {
 
 // --- Authentication Endpoints ---
 app.post('/api/auth/register', async (req, res) => {
-  // --- จุดที่ 1: เปลี่ยน full_name เป็น fullName ---
   const { username, password, faculty, fullName } = req.body;
-  
-  // --- จุดที่ 2: เปลี่ยน full_name เป็น fullName ในเงื่อนไข ---
   if (!username || !password || !faculty || !fullName) {
     return res.status(400).json({ message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
   }
-  
   try {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
-    
-    // --- จุดที่ 3: เปลี่ยน full_name เป็น fullName ในคำสั่ง SQL ---
     const newUser = await pool.query(
       "INSERT INTO users (username, password_hash, faculty, role, created_at, full_name) VALUES ($1, $2, $3, $4, NOW(), $5) RETURNING id, username, faculty, role, full_name",
       [username, passwordHash, faculty, 'student', fullName]
     );
-    
     res.status(201).json(newUser.rows[0]);
   } catch (error) {
     console.error('DATABASE REGISTRATION ERROR:', error);
@@ -106,8 +102,6 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // --- Locations Endpoints ---
-// server/server.js
-
 app.get('/api/locations', async (req, res) => {
     const { page = 1, limit = 10, search = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -126,15 +120,14 @@ app.get('/api/locations', async (req, res) => {
             [searchTerm, limit, offset]
         );
         
-        // --- จุดที่แก้ไข ---
         const formattedLocations = locationsResult.rows.map(loc => ({
             id: loc.id,
             name: loc.name,
             address: loc.address,
             image_url: loc.image_url,
             lonlat: { lon: loc.longitude, lat: loc.latitude },
-            opening_hours: loc.opening_hours, // เพิ่มข้อมูลเวลาเปิด-ปิด
-            description: loc.description      // เพิ่มข้อมูลรายละเอียด
+            opening_hours: loc.opening_hours,
+            description: loc.description
         }));
 
         res.json({
@@ -162,7 +155,7 @@ app.get('/api/locations/:id', async (req, res) => {
       id: loc.id,
       name: loc.name,
       address: loc.address,
-      image_url: loc.image_url, // <-- ตรวจสอบว่าใช้ชื่อนี้
+      image_url: loc.image_url,
       description: loc.description,
       opening_hours: loc.opening_hours,
       lonlat: { lon: loc.longitude, lat: loc.latitude }
@@ -173,7 +166,7 @@ app.get('/api/locations/:id', async (req, res) => {
   }
 });
 
-// --- Next Bus Endpoint (แก้ไขแล้ว) ---
+// --- Next Bus Endpoint ---
 app.post('/api/next-bus', async (req, res) => {
     const { lat, lon } = req.body;
     if (!lat || !lon) { return res.status(400).json({ message: 'Missing location data' }); }
@@ -201,7 +194,7 @@ app.post('/api/next-bus', async (req, res) => {
 
         res.json({
             stop_name: nearestStop.name,
-            route_name: 'รถบริการ', // ใช้ข้อความทั่วไป
+            route_name: 'รถบริการ',
             arrival_time: nextArrivalResult.rows[0].arrival_time,
         });
     } catch (error) {
@@ -210,10 +203,7 @@ app.post('/api/next-bus', async (req, res) => {
     }
 });
 
-
-// ---[ ส่วนของ Timetable ที่แก้ไขใหม่ทั้งหมด ]---
-
-// GET: ดึงตารางเวลาทั้งหมด (สำหรับ Admin & User)
+// --- Timetable ---
 app.get('/api/schedules', async (req, res) => {
     try {
         const result = await pool.query(
@@ -229,8 +219,7 @@ app.get('/api/schedules', async (req, res) => {
     }
 });
 
-// --- Admin Endpoints ---
-// --- ดึงข้อมูลผู้ใช้ทั้งหมด ---
+// --- Admin Endpoints (Users/Drivers/Locations/Schedules) ---
 app.get('/api/admin/users', isAdmin, async (req, res) => {
     const { page = 1, limit = 10, search = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -264,7 +253,6 @@ app.get('/api/admin/users', isAdmin, async (req, res) => {
     }
 });
 
-// --- เพิ่มผู้ใช้ใหม่ ---
 app.post('/api/admin/users', isAdmin, async (req, res) => {
     const { username, password, full_name, role, faculty } = req.body;
     if (!username || !password || !full_name || !role) {
@@ -287,31 +275,23 @@ app.post('/api/admin/users', isAdmin, async (req, res) => {
     }
 });
 
-// --- แก้ไขข้อมูลผู้ใช้ ---
 app.put('/api/admin/users/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
-    // รับข้อมูลทั้งหมดที่ส่งมาจากฟอร์ม
     const { role, full_name, username, faculty } = req.body;
-
-    // ตรวจสอบข้อมูลเบื้องต้น
     if (!role || !full_name || !username || !['student', 'driver', 'admin'].includes(role)) {
         return res.status(400).json({ message: 'Invalid or missing data' });
     }
-
     try {
-        // อัปเดตข้อมูลทั้งหมดในฐานข้อมูล
         const updatedUser = await pool.query(
             "UPDATE users SET role = $1, full_name = $2, username = $3, faculty = $4 WHERE id = $5 RETURNING id, username, role, faculty, full_name",
             [role, full_name, username, (role === 'student' ? faculty : null), id]
         );
-        
         if (updatedUser.rows.length === 0) {
             return res.status(404).json({ message: 'User not found' });
         }
         res.json(updatedUser.rows[0]);
     } catch (error) {
         console.error('DATABASE UPDATE USER ERROR:', error);
-        // เช็คกรณี username ซ้ำ
         if (error.code === '23505') { 
             return res.status(409).json({ message: 'Username นี้มีอยู่แล้วในระบบ' });
         }
@@ -319,7 +299,6 @@ app.put('/api/admin/users/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- ลบผู้ใช้ ---
 app.delete('/api/admin/users/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -334,31 +313,18 @@ app.delete('/api/admin/users/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- ดึงข้อมูล Dashboard ---
 app.get('/api/admin/dashboard-stats', isAdmin, async (req, res) => {
   try {
     const totalUsersQuery = pool.query("SELECT COUNT(*) FROM users WHERE role = 'student'");
     const totalDriversQuery = pool.query("SELECT COUNT(*) FROM users WHERE role = 'driver'");
     const totalBusesQuery = pool.query("SELECT COUNT(*) FROM buses");
     const totalLocationsQuery = pool.query("SELECT COUNT(*) FROM locations");
-    
-    // --- แก้ไข LIMIT 5 เป็น LIMIT 4 ที่บรรทัดนี้ ---
     const recentActivitiesQuery = pool.query(
         "SELECT id, username, 'ลงทะเบียนผู้ใช้ใหม่' as action, created_at FROM users ORDER BY created_at DESC LIMIT 4"
     );
 
-    const [
-        totalUsersResult, 
-        totalDriversResult, 
-        totalBusesResult,
-        totalLocationsResult,
-        recentActivitiesResult
-    ] = await Promise.all([
-        totalUsersQuery, 
-        totalDriversQuery, 
-        totalBusesQuery,
-        totalLocationsQuery,
-        recentActivitiesQuery
+    const [totalUsersResult, totalDriversResult, totalBusesResult, totalLocationsResult, recentActivitiesResult] = await Promise.all([
+        totalUsersQuery, totalDriversQuery, totalBusesQuery, totalLocationsQuery, recentActivitiesQuery
     ]);
     
     res.json({
@@ -376,7 +342,6 @@ app.get('/api/admin/dashboard-stats', isAdmin, async (req, res) => {
   }
 });
 
-// --- ดึงข้อมูลสถิติคณะ ---
 app.get('/api/admin/faculty-stats', isAdmin, async (req, res) => {
     try {
         const result = await pool.query(`
@@ -393,7 +358,6 @@ app.get('/api/admin/faculty-stats', isAdmin, async (req, res) => {
     }
 });
 
-// --- ดึงข้อมูลคนขับรถ ---
 app.get('/api/admin/drivers', isAdmin, async (req, res) => {
     const { page = 1, limit = 10, search = '' } = req.query;
     const offset = (page - 1) * limit;
@@ -404,7 +368,6 @@ app.get('/api/admin/drivers', isAdmin, async (req, res) => {
             [searchTerm]
         );
         const totalDrivers = parseInt(totalResult.rows[0].count, 10);
-
         const driversResult = await pool.query(
             `SELECT id, username, full_name 
              FROM users 
@@ -429,7 +392,6 @@ app.get('/api/admin/drivers', isAdmin, async (req, res) => {
     }
 });
 
-// --- เพิ่มคนขับรถใหม่ ---
 app.post('/api/admin/drivers', isAdmin, async (req, res) => {
     const { username, password, full_name } = req.body;
     if (!username || !password || !full_name) {
@@ -452,7 +414,6 @@ app.post('/api/admin/drivers', isAdmin, async (req, res) => {
     }
 });
 
-// --- ลบคนขับรถ ---
 app.delete('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -467,7 +428,6 @@ app.delete('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- แก้ไขข้อมูลคนขับรถ ---
 app.put('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     const { full_name, username } = req.body;
@@ -485,7 +445,6 @@ app.put('/api/admin/drivers/:id', isAdmin, async (req, res) => {
         res.json(updatedDriver.rows[0]);
     } catch (error) {
         console.error('DATABASE UPDATE DRIVER ERROR:', error);
-        // เพิ่มการตรวจสอบ username ซ้ำ
         if (error.code === '23505') {
             return res.status(409).json({ message: 'Username นี้มีอยู่แล้วในระบบ' });
         }
@@ -493,7 +452,6 @@ app.put('/api/admin/drivers/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- เพิ่มสถานที่ใหม่ ---
 app.post('/api/admin/locations', isAdmin, async (req, res) => {
     const { name, address, latitude, longitude, image_url, description, opening_hours } = req.body;
     if (!name || !address || !latitude || !longitude) {
@@ -511,7 +469,6 @@ app.post('/api/admin/locations', isAdmin, async (req, res) => {
     }
 });
 
-// --- แก้ไขข้อมูลสถานที่ ---
 app.put('/api/admin/locations/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     const { name, address, latitude, longitude, image_url, description, opening_hours } = req.body;
@@ -531,7 +488,6 @@ app.put('/api/admin/locations/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- ลบสถานที่ ---
 app.delete('/api/admin/locations/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -544,7 +500,6 @@ app.delete('/api/admin/locations/:id', isAdmin, async (req, res) => {
     }
 });
 
-// --- เพิ่มรอบเวลาใหม่ ---
 app.post('/api/admin/schedules', isAdmin, async (req, res) => {
     const { location_id, arrival_time } = req.body;
     if (!location_id || !arrival_time) {
@@ -561,7 +516,6 @@ app.post('/api/admin/schedules', isAdmin, async (req, res) => {
     }
 });
 
-// --- ลบรอบเวลา ---
 app.delete('/api/admin/schedules/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
     try {
@@ -602,6 +556,20 @@ io.on('connection', (socket) => {
     console.log('User disconnected from WebSocket:', socket.id);
   });
 });
+
+// --- [จุดที่เพิ่มเข้ามาใหม่] Serve Frontend Files ---
+// (ต้องแน่ใจว่าวาง folder dist ไว้ใน server แล้วนะครับ)
+
+// 1. บอก Express ว่าไฟล์รูป/css/js ของ Frontend อยู่ในโฟลเดอร์ dist
+app.use(express.static(path.join(__dirname, 'dist')));
+
+// 2. ถ้า User เข้าลิงก์อะไรที่ไม่ใช่ API ข้างบน ให้ส่งไฟล์หน้าเว็บ (index.html) ไปให้
+// (เพื่อให้ React Router ทำงานต่อได้)
+app.get(/.*/, (req, res) => {
+    res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+  });
+
+// ----------------------------------------------
 
 // --- Start the Server ---
 const PORT = process.env.PORT || 3001;

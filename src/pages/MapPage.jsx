@@ -15,6 +15,7 @@ import locationService from "../services/locationService.js";
 import socketService from "../services/socketService.js";
 import "../styles/MapPage.css";
 
+// ฟังก์ชันคำนวณระยะทาง
 function getDistance(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -34,17 +35,28 @@ function MapPage() {
   const { user } = useAuth();
   const { isLoading: isLocating, getCurrentPosition } = useGeolocation();
 
+  // --- State ---
   const [map, setMap] = useState(null);
-  const userMarkerRef = useRef(null);
   const [locations, setLocations] = useState([]);
   const [buses, setBuses] = useState([]);
   const [selection, setSelection] = useState({ type: null, data: null });
   const [routeInfo, setRouteInfo] = useState(null);
   const [isTripActive, setIsTripActive] = useState(false);
-  const intervalRef = useRef(null);
+  
+  // State สำหรับ Debug บนหน้าจอมือถือ
+  const [debugLog, setDebugLog] = useState("System Ready");
+
+  // --- Refs ---
+  const userMarkerRef = useRef(null);
   const driverAsBusMarkerRef = useRef(null);
+  const watchIdRef = useRef(null); // เก็บ ID ของการ watchPosition
 
   const handleBack = () => {
+    // ก่อนออก ถ้ามีการแชร์ตำแหน่งค้างไว้ ให้หยุดก่อน
+    if (isTripActive) {
+      handleStopTrip();
+    }
+
     if (user?.role === "driver") {
       navigate("/driver/dashboard");
     } else {
@@ -52,6 +64,7 @@ function MapPage() {
     }
   };
 
+  // 1. โหลดข้อมูลป้ายสถานที่เมื่อเข้าหน้าเว็บ
   useEffect(() => {
     locationService
       .getLocations()
@@ -61,9 +74,11 @@ function MapPage() {
       .catch((err) => console.error("Failed to fetch locations:", err));
   }, []);
 
+  // 2. รับข้อมูลตำแหน่งรถ (สำหรับ User ทั่วไป)
   useEffect(() => {
     if (map && user?.role !== "driver") {
       const handleReceiveLocation = (busData) => {
+        // อัปเดตตำแหน่งรถใน State
         setBuses((currentBuses) => {
           const busIndex = currentBuses.findIndex((b) => b.id === busData.id);
           if (busIndex > -1) {
@@ -74,13 +89,16 @@ function MapPage() {
           return [...currentBuses, busData];
         });
       };
+
       socketService.onReceiveLocation(handleReceiveLocation);
+      
       return () => {
         socketService.offReceiveLocation();
       };
     }
   }, [map, user]);
 
+  // ฟังก์ชันนำทาง
   const handleNavigate = (destination) => {
     if (!userMarkerRef.current) {
       alert("กรุณากดปุ่มค้นหาตำแหน่งของคุณก่อนเริ่มนำทาง");
@@ -100,7 +118,6 @@ function MapPage() {
         if (result.data && result.data.length > 0) {
           const summary = result.data[0].summary;
 
-          // 1. สั่งให้แสดง Panel ข้อมูลเส้นทาง
           setRouteInfo({
             name:
               destination.name ||
@@ -118,11 +135,11 @@ function MapPage() {
           }
         }
       },
-      // 2. สั่งปิด UI เริ่มต้นของ Longdo Map
       { ui: false }
     );
   };
 
+  // อัปเดต Marker ของ User เอง
   const updateUserMarker = (coord) => {
     if (!map) return;
     if (userMarkerRef.current) map.Overlays.remove(userMarkerRef.current);
@@ -136,6 +153,8 @@ function MapPage() {
     });
     map.Overlays.add(newMarker);
     userMarkerRef.current = newMarker;
+    
+    // คลิกที่ตัวเอง
     const listener = map.Event.bind("overlayClick", (overlay) => {
       if (overlay === newMarker) {
         setSelection({ type: "user", data: { location: coord } });
@@ -143,6 +162,7 @@ function MapPage() {
     });
   };
 
+  // หาป้ายใกล้ที่สุด
   const handleFindNearestStop = () => {
     if (!userMarkerRef.current || locations.length === 0) return;
     const userLocation = userMarkerRef.current.location();
@@ -165,6 +185,8 @@ function MapPage() {
       handleLocationSelect(closestStop);
     }
   };
+
+  // ปุ่มค้นหาตำแหน่งฉัน
   const handleFindMe = (isInitialLoad = false) => {
     getCurrentPosition((userCoord) => {
       updateUserMarker(userCoord);
@@ -174,6 +196,7 @@ function MapPage() {
       }
     });
   };
+
   const handleLocationSelect = (location) => {
     if (!map) return;
     map.Route.clear();
@@ -181,32 +204,77 @@ function MapPage() {
     setSelection({ type: "place", data: location });
     map.panTo(location.lonlat);
   };
+
   const handleBusSelect = (bus) => {
     map.Route.clear();
     setRouteInfo(null);
     setSelection({ type: "bus", data: bus });
   };
 
-  // --- เริ่มรอบรถ ---
+  // --- ส่วนสำคัญ: ฟังก์ชันเริ่มรอบรถ (Driver) ---
   const handleStartTrip = () => {
+    if (!navigator.geolocation) {
+      alert("Browser ของคุณไม่รองรับ GPS");
+      setDebugLog("GPS Not Supported");
+      return;
+    }
+
     setIsTripActive(true);
-    intervalRef.current = setInterval(() => {
-      getCurrentPosition((driverCoord) => {
+    setDebugLog("Starting GPS Watcher...");
+
+    // ใช้ watchPosition เพื่อจับตำแหน่งต่อเนื่อง
+    const id = navigator.geolocation.watchPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        const driverCoord = { lat: latitude, lon: longitude };
+
+        // 1. อัปเดต Debug Log บนหน้าจอ
+        setDebugLog(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+
+        // 2. อัปเดต Marker รถของตัวเองบนแผนที่
         updateDriverAsBusMarker(driverCoord);
         if (map) map.location(driverCoord, false);
+
+        // 3. ส่งข้อมูลผ่าน Socket ไปหา Server
         socketService.sendLocation({
           id: `bus-${user.id}`,
           lonlat: driverCoord,
         });
-      });
-    }, 3000);
+      },
+      (error) => {
+        console.error("GPS Error:", error);
+        let errorMessage = "GPS Error";
+        switch(error.code) {
+          case error.PERMISSION_DENIED: errorMessage = "User denied Geolocation"; break;
+          case error.POSITION_UNAVAILABLE: errorMessage = "Position unavailable"; break;
+          case error.TIMEOUT: errorMessage = "GPS Timeout"; break;
+          default: errorMessage = error.message;
+        }
+        setDebugLog(`ERR: ${errorMessage}`);
+      },
+      {
+        enableHighAccuracy: true, // บังคับใช้ GPS ความแม่นยำสูง
+        timeout: 10000,           // รอได้นานสุด 10 วิ
+        maximumAge: 0             // ไม่ใช้ค่าเก่าที่แคชไว้
+      }
+    );
+
+    watchIdRef.current = id;
   };
+
+  // --- หยุดรอบรถ ---
   const handleStopTrip = () => {
     setIsTripActive(false);
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
+    setDebugLog("Trip Stopped");
+
+    // ยกเลิกการจับสัญญาณ GPS
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
     }
   };
+
+  // สร้าง Marker รถของคนขับ (ตัวเอง)
   const updateDriverAsBusMarker = (coord) => {
     if (!map) return;
     if (driverAsBusMarkerRef.current) {
@@ -224,6 +292,8 @@ function MapPage() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden">
+      
+      {/* ปุ่มย้อนกลับ */}
       <button
         onClick={handleBack}
         className="absolute top-4 left-4 z-20 p-3 bg-white rounded-full shadow-lg hover:bg-gray-200 transition"
@@ -244,6 +314,24 @@ function MapPage() {
         </svg>
       </button>
 
+      {/* --- DEBUG BOX (สำหรับดูค่า GPS บนมือถือ) --- */}
+      <div style={{
+        position: 'absolute', 
+        top: 10, 
+        right: 10, 
+        backgroundColor: 'rgba(0,0,0,0.8)', 
+        color: '#00ff00', 
+        padding: '8px 12px', 
+        borderRadius: '8px', 
+        fontSize: '12px', 
+        fontFamily: 'monospace',
+        zIndex: 9999,
+        maxWidth: '200px',
+        pointerEvents: 'none' // ให้กดทะลุได้ ไม่บังแผนที่
+      }}>
+        {user?.role === 'driver' ? `Status: ${debugLog}` : `User View`}
+      </div>
+
       <MapContainer onMapReady={setMap} />
 
       {map && (
@@ -256,6 +344,7 @@ function MapPage() {
               onSelect={handleLocationSelect}
             />
           ))}
+          {/* แสดงรถคันอื่นเฉพาะตอนที่เราไม่ใช่คนขับ หรือจะให้คนขับเห็นรถเพื่อนด้วยก็ได้ */}
           {user?.role !== "driver" &&
             buses.map((bus) => (
               <BusMarker
@@ -268,28 +357,31 @@ function MapPage() {
         </>
       )}
 
+      {/* Control Panel สำหรับคนขับ */}
       {user?.role === "driver" && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 p-4 bg-white rounded-lg shadow-2xl flex items-center space-x-4">
           {isTripActive ? (
             <>
-              <span className="font-semibold text-red-600 animate-pulse">
-                กำลังแชร์ตำแหน่ง...
-              </span>
+              <div className="flex flex-col items-center">
+                <span className="font-semibold text-red-600 animate-pulse text-sm">
+                  กำลังแชร์ตำแหน่ง...
+                </span>
+              </div>
               <button
                 onClick={handleStopTrip}
-                className="px-4 py-2 bg-red-500 text-white rounded-md font-bold hover:bg-red-600"
+                className="px-4 py-2 bg-red-500 text-white rounded-md font-bold hover:bg-red-600 shadow-md"
               >
                 หยุดรอบรถ
               </button>
             </>
           ) : (
             <>
-              <span className="font-semibold text-gray-700">
+              <span className="font-semibold text-gray-700 text-sm">
                 สถานะ: หยุดวิ่ง
               </span>
               <button
                 onClick={handleStartTrip}
-                className="px-4 py-2 bg-green-500 text-white rounded-md font-bold hover:bg-green-600"
+                className="px-4 py-2 bg-green-500 text-white rounded-md font-bold hover:bg-green-600 shadow-md"
               >
                 เริ่มรอบรถ
               </button>
@@ -298,6 +390,7 @@ function MapPage() {
         </div>
       )}
 
+      {/* ปุ่ม Find Me สำหรับ User ทั่วไป */}
       {user?.role !== "driver" && (
         <button
           className="find-me-btn"
@@ -329,6 +422,7 @@ function MapPage() {
         </button>
       )}
 
+      {/* Panels ต่างๆ */}
       {routeInfo && (
         <RouteInfoPanel
           routeInfo={routeInfo}
