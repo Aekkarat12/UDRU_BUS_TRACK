@@ -147,6 +147,16 @@ function DashboardPage() {
   const [selectedPlace, setSelectedPlace] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  //สร้างตัวแปรควบคุม Popup และ รูปภาพ
+const [showRoutePopup, setShowRoutePopup] = useState(false);
+const [routeTime, setRouteTime] = useState('morning');
+
+const routeImages = {
+  morning: "/morning.jpg",
+  evening: "/evening.jpg"
+};
+
+
   useEffect(() => {
     const fetchLocations = async () => {
       try {
@@ -224,7 +234,10 @@ function DashboardPage() {
             <div className="grid grid-cols-3 gap-4 w-full">
               <div
                 className="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow cursor-pointer"
-                onClick={() => navigate("/map")}
+                onClick={() => {
+                  setRouteTime('morning');
+                  setShowRoutePopup(true);
+                }}
               >
                 <div className="flex items-center space-x-4">
                   <div className="bg-green-500 p-3 rounded-full">
@@ -287,6 +300,67 @@ function DashboardPage() {
         place={selectedPlace}
         onClose={() => setSelectedPlace(null)}
       />
+      {/* ✅ 3. เพิ่มส่วนแสดงผล Popup ใหม่ */}
+      {showRoutePopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <div 
+                className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+                onClick={() => setShowRoutePopup(false)}
+            ></div>
+
+            {/* Modal Content */}
+            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden z-10 flex flex-col max-h-[90vh]">
+                
+                {/* Header */}
+                <div className="flex justify-between items-center p-4 border-b bg-gray-50">
+                    <h3 className="text-lg font-bold text-gray-800">
+                        {routeTime === 'morning' ? '🌞 รอบเช้า' : '🌙 รอบเย็น'} - เส้นทางการเดินรถ
+                    </h3>
+                    <button 
+                        onClick={() => setShowRoutePopup(false)}
+                        className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-200 hover:bg-red-500 hover:text-white transition"
+                    >
+                        &times;
+                    </button>
+                </div>
+
+                {/* Image Area */}
+                <div className="p-4 bg-gray-100 flex justify-center items-center flex-grow overflow-auto">
+                    <img 
+                        src={routeImages[routeTime]} 
+                        alt="Route Map" 
+                        className="max-w-full h-auto object-contain rounded-lg shadow-md"
+                    />
+                </div>
+
+                {/* Footer Buttons */}
+                <div className="p-4 bg-white border-t flex justify-center gap-4">
+                    <button 
+                        onClick={() => setRouteTime('morning')}
+                        className={`px-6 py-2 rounded-full font-bold transition-all ${
+                            routeTime === 'morning' 
+                            ? 'bg-yellow-400 text-black shadow-md scale-105' 
+                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        }`}
+                    >
+                        🌞 รอบเช้า
+                    </button>
+                    <button 
+                        onClick={() => setRouteTime('evening')}
+                        className={`px-6 py-2 rounded-full font-bold transition-all ${
+                            routeTime === 'evening' 
+                            ? 'bg-blue-800 text-white shadow-md scale-105' 
+                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        }`}
+                    >
+                        🌙 รอบเย็น
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
+
     </>
   );
 }
