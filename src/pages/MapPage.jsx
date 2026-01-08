@@ -194,6 +194,7 @@ function MapPage() {
         map.location(userCoord, true);
         map.zoom(17, true);
       }
+      console.log(userCoord);
     });
   };
 
