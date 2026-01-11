@@ -628,7 +628,7 @@ app.delete('/api/admin/schedules/:id', isAdmin, async (req, res) => {
 //  ส่วนจัดการสายรถและจุดจอด (Bus Lines & Stops)
 // ==========================================
 
-// 1. ดึงข้อมูลสายรถทั้งหมด
+// 1. ดึงข้อมูลสายรถทั้งหมด (Bus Lines & Stops)
 app.get('/api/bus-lines', async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM bus_lines ORDER BY id ASC');
