@@ -253,6 +253,103 @@ app.get('/api/admin/users', isAdmin, async (req, res) => {
     }
 });
 
+// Bus lines & Stops Endpoint 
+// 1. ดึงข้อมูลสายรถทั้งหมด (สำหรับหน้า RouteSelectionPage)
+app.get('/api/bus-lines', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM bus_lines ORDER BY id ASC');
+        res.json(result.rows);
+    } catch (error) {
+        console.error('GET BUS LINES ERROR:', error);
+        res.status(500).json({ mesage: 'ไม่สามารถดึงข้อมูลสาายรถได้' });
+    }
+});
+
+// 2. ดึงข้อมูลสายรถเจาะจง พร้อมจุดจอดทั้งหมด (สำหรับหน้า RouteDetailPage)
+app.get('/api/bus-lines/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        // 2.1 ดึงข้อมูลสายรถมาก่อน
+        const lineResult = await pool.query('SELECT * FROM bus_lines WHERE id = $1', [id]);
+        
+        if (lineResult.rows.length === 0) {
+            return res.status(404).json({ message: 'ไม่พบสายรถนี้' });
+        }
+        // 2.2 ดึงจุดจอดของสายนี้ (เรียงตามลำดับ stop_order)
+        const stopResult = await pool.query(
+            'SELECT * FROM bus_stops WHERE line_id = $1 ORDER BY stop_order ASC',[id]
+        );
+        // 2.3 ส่งข้อมูลกลับไปรวมกัน
+        const lineData = lineResult.rows[0];
+        lineData.stops = stopResult.rows; //ยัดจุดจอดใส่เข้าไปในฐานข้อมูล
+
+        res.json(lineData);
+
+    } catch (error) {
+        console.error('GET BUS LINE DETAIL ERROR:', error);
+        res.status(500).json({ message: 'เกิดข้อผิดพลาดในการดึึงข้อมูล'});
+    }
+});
+
+// Admin จัดการสายรถ (Bus Lines)
+// เพิ่มสายรถใหม่ 
+app.post('/api/admin/bus-lines', isAdmin, async (req, res) => {
+    const { name, description, map_image_url, color_code } = req.body;
+    if (!name) return res.status(400).json({ message: 'กรุณาระบุชื่อสายรถ' });
+
+    try {
+        const newLine = await pool.query(
+            "INSERT INTO bus_lines (name, description, map_image_url, color_code) VALUES ($1, $2, $3, $4) RETURNING *",
+            [name, description, map_image_url, color_code]
+        );
+        res.status(201).json(newLine.rows[0]);
+    } catch (error) {
+        res.status(500).json({ message: 'เพิ่มสายรถไม่สำเร็จ' });
+    }
+});
+
+// ลบสายรถ (จุดจอดข้างในจะหายไปด้วยเพราะเราตั้ง ON DELETE CASCADE ไว้)
+app.delete('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
+    const { id } = req.params;
+    try {
+        await pool.query('DELETE FROM bus_lines WHERE id = $1', [id]);
+        res.json({ mesage: 'ลบสายรถเรียบร้อยแล้ว'});
+    }catch (error) {
+        res.status(500).json({ message: 'ลบสายรถไม่สำเร็จ'});
+    } 
+});
+
+// Admin จัดการจุดจอดรถ (Bus Stops)
+// เพิ่มจุดจอดใหม่
+app.post('/api/admin/bus-stops', isAdmin, async (req,res) => {
+    const { lines_id, name, detail, image_url, stop_order } = req.body;
+
+    // line_id สำคัญมาก! ต้องรู้ว่าจุดจอดนี้ของสายไหน
+    if (!lines_id || !name) return res.status(400).json({ message: 'ข้อมูลไม่ครบถ้วน'});
+
+    try {
+        const newStop = await pool.query(
+            "INSERT INTO bus_stops (line_id, name, detail, image_url, stop_order) VALUES ($1, $2, $3, $4, $5) RETURNING *",
+            [lines_id, name, detail, image_url, stop_order || 0]
+        );
+        res.status(201).json(newStop.rows[0]);
+    }catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'เพิ่มจุดจอดไม่สำเร็จ'});
+    }
+});
+
+// ลบจุดจอด
+app.delete('/api/admin/bus-stops/:id', isAdmin, async (req, res) => {
+    const { id } = req.params;
+    try {
+        await pool.query('DELETE FROM bus_stops WHERE id = $1',[id]);
+        res.json({ message: 'ลบจุดจอดเรียบร้อยแล้ว'});
+    } catch (error) {
+        res.status(500).json({ message: 'ลบจุดจอดไม่สำเร็จ' });
+    }
+});
+
 app.post('/api/admin/users', isAdmin, async (req, res) => {
     const { username, password, full_name, role, faculty } = req.body;
     if (!username || !password || !full_name || !role) {
