@@ -261,7 +261,7 @@ app.get('/api/bus-lines', async (req, res) => {
         res.json(result.rows);
     } catch (error) {
         console.error('GET BUS LINES ERROR:', error);
-        res.status(500).json({ mesage: 'ไม่สามารถดึงข้อมูลสาายรถได้' });
+        res.status(500).json({ mesage: 'ไม่สามารถดึงข้อมูลสายรถได้' });
     }
 });
 
@@ -624,6 +624,107 @@ app.delete('/api/admin/schedules/:id', isAdmin, async (req, res) => {
     }
 });
 
+// ==========================================
+//  ส่วนจัดการสายรถและจุดจอด (Bus Lines & Stops)
+// ==========================================
+
+// 1. ดึงข้อมูลสายรถทั้งหมด
+app.get('/api/bus-lines', async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM bus_lines ORDER BY id ASC');
+        res.json(result.rows);
+    } catch (error) {
+        console.error('GET BUS LINES ERROR:', error);
+        res.status(500).json({ message: 'ไม่สามารถดึงข้อมูลสายรถได้' });
+    }
+});
+
+// 2. ดึงข้อมูลสายรถเจาะจง พร้อมจุดจอด
+app.get('/api/bus-lines/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        // 2.1 ดึงข้อมูลสายรถ
+        const lineResult = await pool.query('SELECT * FROM bus_lines WHERE id = $1', [id]);
+        
+        if (lineResult.rows.length === 0) {
+            return res.status(404).json({ message: 'ไม่พบสายรถนี้' });
+        }
+        // 2.2 ดึงจุดจอด
+        const stopResult = await pool.query(
+            'SELECT * FROM bus_stops WHERE line_id = $1 ORDER BY stop_order ASC', [id]
+        );
+        // 2.3 รวมข้อมูล
+        const lineData = lineResult.rows[0];
+        lineData.stops = stopResult.rows; 
+
+        res.json(lineData);
+    } catch (error) {
+        console.error('GET BUS LINE DETAIL ERROR:', error);
+        res.status(500).json({ message: 'เกิดข้อผิดพลาดในการดึงข้อมูล' });
+    }
+});
+
+// --- Admin: Bus Lines ---
+
+app.post('/api/admin/bus-lines', isAdmin, async (req, res) => {
+    const { name, description, map_image_url, color_code } = req.body;
+    if (!name) return res.status(400).json({ message: 'กรุณาระบุชื่อสายรถ' });
+
+    try {
+        const newLine = await pool.query(
+            "INSERT INTO bus_lines (name, description, map_image_url, color_code) VALUES ($1, $2, $3, $4) RETURNING *",
+            [name, description, map_image_url, color_code]
+        );
+        res.status(201).json(newLine.rows[0]);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'เพิ่มสายรถไม่สำเร็จ' });
+    }
+});
+
+app.delete('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
+    const { id } = req.params;
+    try {
+        await pool.query('DELETE FROM bus_lines WHERE id = $1', [id]);
+        res.json({ message: 'ลบสายรถเรียบร้อยแล้ว' });
+    } catch (error) {
+        res.status(500).json({ message: 'ลบสายรถไม่สำเร็จ' });
+    }
+});
+
+// --- Admin: Bus Stops ---
+
+app.post('/api/admin/bus-stops', isAdmin, async (req, res) => {
+    // แก้ไข lines_id เป็น line_id เพื่อให้ตรงกับ Database
+    const { line_id, name, detail, image_url, stop_order } = req.body;
+
+    if (!line_id || !name) return res.status(400).json({ message: 'ข้อมูลไม่ครบถ้วน' });
+
+    try {
+        const newStop = await pool.query(
+            "INSERT INTO bus_stops (line_id, name, detail, image_url, stop_order) VALUES ($1, $2, $3, $4, $5) RETURNING *",
+            [line_id, name, detail, image_url, stop_order || 0]
+        );
+        res.status(201).json(newStop.rows[0]);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'เพิ่มจุดจอดไม่สำเร็จ' });
+    }
+});
+
+app.delete('/api/admin/bus-stops/:id', isAdmin, async (req, res) => {
+    const { id } = req.params;
+    try {
+        await pool.query('DELETE FROM bus_stops WHERE id = $1', [id]);
+        res.json({ message: 'ลบจุดจอดเรียบร้อยแล้ว' });
+    } catch (error) {
+        res.status(500).json({ message: 'ลบจุดจอดไม่สำเร็จ' });
+    }
+});
+
+// ==========================================
+// จบส่วน Bus Lines & Stops
+// ==========================================
 
 // --- Real-time Socket.io Logic ---
 io.on('connection', (socket) => {
