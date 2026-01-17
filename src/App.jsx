@@ -18,6 +18,13 @@ import ScheduleManagementPage from './pages/ScheduleManagementPage.jsx'; // 1. à
 import TimetablePage from './pages/TimetablePage.jsx';
 import UserManagementPage from './pages/UserManagementPage.jsx';
 
+import RouteSelectionPage from './pages/RouteSelectionPage.jsx';
+import RouteDetailPage from './pages/RouteDetailPage.jsx';
+
+import AdminRouteManagementPage from './pages/AdminRouteManagementPage';
+
+import AdminStopManagementPage from './pages/AdminStopManagementPage';
+
 const ProtectedRoute = () => {
   const { user, isLoading } = useAuth();
   if (isLoading) return <div>Loading...</div>;
@@ -62,6 +69,8 @@ function App() {
         <Route element={<MainLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/timetable" element={<TimetablePage />} />
+          <Route path="/routemapdriver" element={<RouteSelectionPage />} />
+          <Route path="/routemapdriver/:lineId" element={<RouteDetailPage />} />
         </Route>
 
         {/* Admin Layout and Routes */}
@@ -71,6 +80,8 @@ function App() {
             <Route path="drivers" element={<DriverManagementPage />} />
             <Route path="locations" element={<LocationManagementPage />} />
             <Route path="schedules" element={<ScheduleManagementPage />} /> 
+            <Route path="/admin/routes" element={<AdminRouteManagementPage />} />
+            <Route path="/admin/stops" element={<AdminStopManagementPage />} />
         </Route>
 
         {/* Driver and other standalone routes */}
