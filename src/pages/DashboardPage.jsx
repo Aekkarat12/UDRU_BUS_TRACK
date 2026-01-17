@@ -234,10 +234,8 @@ const routeImages = {
             <div className="grid grid-cols-3 gap-4 w-full">
               <div
                 className="bg-white p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow cursor-pointer"
-                onClick={() => {
-                  setRouteTime('morning');
-                  setShowRoutePopup(true);
-                }}
+                onClick={() =>  navigate("/routemapdriver")
+                }
               >
                 <div className="flex items-center space-x-4">
                   <div className="bg-green-500 p-3 rounded-full">

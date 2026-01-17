@@ -308,6 +308,30 @@ app.post('/api/admin/bus-lines', isAdmin, async (req, res) => {
     }
 });
 
+// แก้ไขสายรถ (PUT)
+app.put('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { name, description, color_code, map_image_url } = req.body;
+
+    if (!name) return res.status(400).json({ message: 'กรุณาระบุชื่อสายรถ' });
+
+    try {
+        const updatedLine = await pool.query(
+            "UPDATE bus_lines SET name = $1, description = $2, color_code = $3, map_image_url = $4 WHERE id = $5 RETURNING *",
+            [name, description, color_code, map_image_url, id]
+        );
+
+        if (updatedLine.rows.length === 0) {
+            return res.status(404).json({ message: 'ไม่พบสายรถนี้' });
+        }
+
+        res.json(updatedLine.rows[0]);
+    } catch (error) {
+        console.error('UPDATE BUS LINE ERROR:', error);
+        res.status(500).json({ message: 'แก้ไขสายรถไม่สำเร็จ' });
+    }
+});
+
 // ลบสายรถ (จุดจอดข้างในจะหายไปด้วยเพราะเราตั้ง ON DELETE CASCADE ไว้)
 app.delete('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
     const { id } = req.params;
@@ -322,15 +346,15 @@ app.delete('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
 // Admin จัดการจุดจอดรถ (Bus Stops)
 // เพิ่มจุดจอดใหม่
 app.post('/api/admin/bus-stops', isAdmin, async (req,res) => {
-    const { lines_id, name, detail, image_url, stop_order } = req.body;
+    const { line_id, name, detail, image_url, stop_order } = req.body;
 
     // line_id สำคัญมาก! ต้องรู้ว่าจุดจอดนี้ของสายไหน
-    if (!lines_id || !name) return res.status(400).json({ message: 'ข้อมูลไม่ครบถ้วน'});
+    if (!line_id || !name) return res.status(400).json({ message: 'ข้อมูลไม่ครบถ้วน'});
 
     try {
         const newStop = await pool.query(
             "INSERT INTO bus_stops (line_id, name, detail, image_url, stop_order) VALUES ($1, $2, $3, $4, $5) RETURNING *",
-            [lines_id, name, detail, image_url, stop_order || 0]
+            [line_id, name, detail, image_url, stop_order || 0]
         );
         res.status(201).json(newStop.rows[0]);
     }catch (error) {
@@ -695,7 +719,7 @@ app.delete('/api/admin/bus-lines/:id', isAdmin, async (req, res) => {
 // --- Admin: Bus Stops ---
 
 app.post('/api/admin/bus-stops', isAdmin, async (req, res) => {
-    // แก้ไข lines_id เป็น line_id เพื่อให้ตรงกับ Database
+    // แก้ไข line_id เป็น lines_id เพื่อให้ตรงกับ Database
     const { line_id, name, detail, image_url, stop_order } = req.body;
 
     if (!line_id || !name) return res.status(400).json({ message: 'ข้อมูลไม่ครบถ้วน' });

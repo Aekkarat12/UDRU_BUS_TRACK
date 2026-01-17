@@ -68,6 +68,9 @@ const Sidebar = ({ user, onLogout, isOpen, onClose }) => {
           <button onClick={() => handleNav('/map')} className={`${baseClasses} ${pathname === '/map' ? activeClasses : inactiveClasses}`}>
             <MapIcon /> <span>แผนที่เดินทาง</span>
           </button>
+          <button onClick={() => handleNav('/routemapdriver')} className={`${baseClasses} ${pathname === '/routemapdriver' ? activeClasses : inactiveClasses}`}>
+            <MapIcon /> <span>เส้นทางการเดินรถ</span>
+          </button>
         </nav>
         <div className="absolute bottom-0 left-0 w-full p-4">
           <button onClick={onLogout} className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md transition-colors">

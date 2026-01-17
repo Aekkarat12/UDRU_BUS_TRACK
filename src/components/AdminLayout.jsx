@@ -56,6 +56,8 @@ const AdminSidebar = ({ user, onLogout, isOpen, onClose }) => {
           <button onClick={() => handleNav('/admin/schedules')} className={`${baseClasses} ${pathname.startsWith('/admin/schedules') ? activeClasses : inactiveClasses}`}>
     <TimetableIcon /><span>จัดการตารางเวลา</span>
 </button>
+<button onClick={() => handleNav('/admin/routes')} className={`${baseClasses} ${pathname === '/admin/users' ? activeClasses : inactiveClasses}`}><UsersIcon /><span>จัดการเส้นทางเดินรถ</span></button>
+<button onClick={() => handleNav('/admin/stops')} className={`${baseClasses} ${pathname === '/admin/users' ? activeClasses : inactiveClasses}`}><UsersIcon /><span>จัดการจุดจอดรถ</span></button>
         </nav>
 
         <div className="absolute bottom-0 left-0 w-full p-4">
