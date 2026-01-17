@@ -118,13 +118,18 @@ function MapPage() {
         if (result.data && result.data.length > 0) {
           const summary = result.data[0].summary;
 
+          console.log("เช็คเวลาจาก Longdo (วินาที):", summary.duration);
+          
           setRouteInfo({
-            name:
-              destination.name ||
-              destination.driver_name ||
-              `Bus ${destination.id.replace("bus-", "")}`,
+            name: destination.name || destination.driver_name || "Bus Stop",
             distance: (summary.distance / 1000).toFixed(2),
             duration: Math.round(summary.duration / 60),
+            // name:
+            //   destination.name ||
+            //   destination.driver_name ||
+            //   `Bus ${destination.id.replace("bus-", "")}`,
+            // distance: (summary.distance / 1000).toFixed(2),
+            // duration: Math.round(summary.duration / 60),
           });
 
           if (selection.type === "bus") {
@@ -241,6 +246,7 @@ function MapPage() {
           id: `bus-${user.id}`,
           lonlat: driverCoord,
         });
+        console.log(driverCoord);
       },
       (error) => {
         console.error("GPS Error:", error);
